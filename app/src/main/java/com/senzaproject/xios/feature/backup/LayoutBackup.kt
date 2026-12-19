@@ -52,10 +52,10 @@ object LayoutBackup {
         }
         val childrenObj = root.optJSONObject("children")
         val children = HashMap<Long, List<HomeItem>>()
-        childrenObj?.keys()?.forEach { k -> children[k.toLong()] = parse(childrenObj.getJSONArray(k), k.toLong()) }
+        childrenObj?.keys()?.forEach { k -> children[k.toLong()] = parse(childrenObj!!.getJSONArray(k), k.toLong()) }
         val foldersObj = root.optJSONObject("folders")
         val folders = HashMap<Long, String>()
-        foldersObj?.keys()?.forEach { k -> folders[k.toLong()] = foldersObj.getString(k) }
+        foldersObj?.keys()?.forEach { k -> folders[k.toLong()] = foldersObj!!.getString(k) }
         LayoutData(
             home = parse(root.optJSONArray("home"), null),
             dock = parse(root.optJSONArray("dock"), null),
