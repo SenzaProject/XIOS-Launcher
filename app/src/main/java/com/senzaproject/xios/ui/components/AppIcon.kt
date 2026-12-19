@@ -148,7 +148,7 @@ fun labelStyle(sizeSp: Float) = LocalTextStyle.current.copy(
 @Composable
 fun NotificationBadge(count: Int, mode: BadgeMode, modifier: Modifier = Modifier) {
     val visible = mode != BadgeMode.OFF && count > 0
-    AnimatedVisibility(
+    androidx.compose.animation.AnimatedVisibility(
         visible = visible,
         modifier = modifier,
         enter = scaleIn(spring(dampingRatio = 0.5f, stiffness = 500f)) + fadeIn(),
@@ -248,7 +248,7 @@ fun HomeIcon(
                     mode = badgeMode,
                     modifier = Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp)
                 )
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = editing,
                     modifier = Modifier.align(Alignment.TopStart).offset((-7).dp, (-7).dp),
                     enter = scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f)) + fadeIn(),

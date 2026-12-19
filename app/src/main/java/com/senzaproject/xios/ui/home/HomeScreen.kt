@@ -663,7 +663,7 @@ fun HomeScreen(vm: HomeViewModel) {
                     ) { PageIndicator(pagerState) }
 
                     // Bilah atas mode edit
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = vm.editMode,
                         modifier = Modifier.align(Alignment.TopCenter),
                         enter = fadeIn(motion.spec<Float>()),
@@ -823,7 +823,7 @@ fun HomeScreen(vm: HomeViewModel) {
                 }
 
                 // ===== Setelan =====
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = vm.showSettings,
                     enter = slideInHorizontally(motion.spec<IntOffset>()) { it } + fadeIn(motion.spec<Float>()),
                     exit = slideOutHorizontally(motion.spec<IntOffset>()) { it } + fadeOut(motion.fast<Float>())
