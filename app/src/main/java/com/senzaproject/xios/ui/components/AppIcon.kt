@@ -266,6 +266,11 @@ fun HomeIcon(
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 300f),
         label = "jiggle"
     )
+    val deleteBadge = animateFloatAsState(
+        targetValue = if (editing) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "deleteBadge"
+    )
     val phase = remember(item.id) { ((item.id * 7919L) % 1000L) / 1000f }
     // Periode penuh 0,20-0,28 dtk (0,10-0,14 dtk per sisi), acak per ikon.
     val freq = remember(item.id) { 1f / (0.20f + ((item.id * 104729L) % 80L) / 1000f) }
@@ -309,15 +314,19 @@ fun HomeIcon(
                     mode = badgeMode,
                     modifier = Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp)
                 )
-                AnimatedVisibility(
-                    visible = editing,
-                    modifier = Modifier.align(Alignment.TopStart).offset((-8).dp, (-8).dp),
-                    enter = scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f)) + fadeIn(),
-                    exit = scaleOut() + fadeOut()
-                ) {
-                    // Badge hapus iOS: lingkaran 24dp #3A3A3C 92%, tanda minus putih 2dp, bayangan 1dp.
+                // Badge hapus iOS: lingkaran 24dp #3A3A3C 92%, tanda minus putih 2dp, bayangan 1dp.
+                // Muncul/hilang dengan spring (tanpa AnimatedVisibility agar tidak bentrok dengan receiver Column).
+                if (deleteBadge.value > 0.01f) {
                     Box(
                         Modifier
+                            .align(Alignment.TopStart)
+                            .offset((-8).dp, (-8).dp)
+                            .graphicsLayer {
+                                val v = deleteBadge.value
+                                scaleX = v
+                                scaleY = v
+                                alpha = v.coerceIn(0f, 1f)
+                            }
                             .size(24.dp)
                             .shadow(1.dp, CircleShape, clip = false)
                             .background(Color(0xFF3A3A3C).copy(alpha = 0.92f), CircleShape)
