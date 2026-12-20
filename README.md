@@ -11,7 +11,7 @@ Pengembang: **SenzaProject**.
 
 Workflow ada di `.github/workflows/build-apk.yml`. Setiap push ke `main` atau `master` akan:
 
-1. menjalankan unit test (`LayoutOpsTest`, tidak menggagalkan build),
+1. menjalankan unit test (`LayoutOpsTest`, `IconMathTest`, `DockAndLibraryTest`; tidak menggagalkan build),
 2. membuat APK release (ditandatangani dengan kunci debug agar bisa langsung dipasang),
 3. mengunggahnya sebagai artifact `XIOS-Launcher` (berkas `XIOS-Launcher.apk`).
 
@@ -41,7 +41,7 @@ com.senzaproject.xios
 ├─ core/
 │  ├─ model/   AppInfo, HomeItem, FolderEntity, WidgetEntity
 │  ├─ data/    Room, DataStore, LayoutOps (logika layout murni), wallpaper
-│  ├─ apps/    AppRepository (LauncherApps), IconLoader, Categorizer
+│  ├─ apps/    AppRepository (LauncherApps), IconLoader (+IconMath), Categorizer
 │  └─ common/  Haptics, CrashLogger
 ├─ ui/
 │  ├─ theme/   Theme, Motion (spring), GlassSurface
@@ -62,8 +62,17 @@ com.senzaproject.xios
   Isi folder memakai `page = -1 - folderId`, dock `page = 1000000`, aplikasi yang dihapus dari Home `page = -2000000`.
 - **Gestur**: satu `pointerInput` di pass Initial menangani tap, tekan-lama, drag, dan swipe vertikal.
   Posisi ikon dihitung dari `GridMetrics` yang sama dengan untuk menggambar, jadi hit-test tidak bergantung tampilan.
-- **Kaca**: satu bitmap wallpaper kecil di-blur sekali (box blur), lalu tiap `GlassSurface` menggambar potongannya,
-  ditambah tint, sorotan atas, tepi 1dp, dan bayangan. Tanpa blur (RAM kecil, hemat daya, dimatikan) jatuh ke gradien.
+- **Kaca (Liquid Glass)**: satu bitmap wallpaper kecil di-blur sekali (box blur), lalu tiap `GlassSurface` menggambar
+  potongannya dengan saturasi +20%, refraksi tepi (backdrop 1.04x di cincin tepi), tint, kilau, specular diagonal,
+  bayangan dalam, tepi gradien 1dp, dan bayangan luar. Tanpa blur (RAM kecil, hemat daya, dimatikan) jatuh ke gradien.
+- **Ikon**: squircle iOS sebagai bentuk bawaan; ikon adaptive/legacy yang latarnya kusam diberi latar dari warna
+  dominan atau putih; mode Gelap dan Tinted memakai latar gradien; kedalaman (sorotan tepi + kilau) digambar ke bitmap
+  dan di-cache dengan kunci `RENDER_VERSION`.
+- **Dock**: kapsul 4 slot terpusat; ikon dipusatkan sebagai grup.
+- **Setelan**: layar penuh berlatar blur opak, judul besar yang menyusut, grouped inset list, switch/slider/segmented
+  control bergaya iOS, tutup dengan tarik ke bawah.
+- **Animasi**: semua gerak interaktif memakai spring; zoom buka/tutup aplikasi, geser halaman berskala, zoom kategori
+  App Library. Opsi Kurangi gerakan mengganti semuanya dengan fade 100ms.
 - **Wallpaper**: urutannya gambar pilihan di Setelan -> wallpaper sistem (jika bisa dibaca) -> wallpaper bawaan.
   Tidak butuh izin penyimpanan.
 - **Pencarian**: Spotlight dan App Library memakai indeks lokal; tidak ada data yang dikirim keluar.

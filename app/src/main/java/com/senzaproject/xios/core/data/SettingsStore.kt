@@ -16,9 +16,9 @@ enum class IconShape(val label: String) { SQUIRCLE("Squircle"), CIRCLE("Lingkara
 enum class IconMode(val label: String) { NORMAL("Normal"), DARK("Gelap"), TINTED("Tinted") }
 enum class ThemeMode(val label: String) { SYSTEM("Sistem"), LIGHT("Terang"), DARK("Gelap") }
 enum class AnimPreset(val label: String, val damping: Float, val stiffness: Float) {
-    STANDARD("Standar", 0.8f, 400f),
-    SOFT("Lembut", 0.9f, 200f),
-    BOUNCY("Kenyal", 0.6f, 500f)
+    STANDARD("Standar", 0.82f, 380f),
+    SOFT("Lembut", 0.9f, 220f),
+    BOUNCY("Kenyal", 0.62f, 500f)
 }
 enum class BadgeMode(val label: String) { OFF("Mati"), DOT("Titik"), NUMBER("Angka") }
 

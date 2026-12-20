@@ -54,7 +54,7 @@ class Motion(val preset: AnimPreset, val speed: Float, val reduce: Boolean) {
         if (reduce) tween(100) else spring(dampingRatio = preset.damping, stiffness = preset.stiffness * k)
 
     fun <T> fast(): FiniteAnimationSpec<T> =
-        if (reduce) tween(80) else spring(dampingRatio = 0.75f, stiffness = 900f * k)
+        if (reduce) tween(80) else spring(dampingRatio = 0.7f, stiffness = 600f * k)
 
     fun <T> bouncy(): FiniteAnimationSpec<T> =
         if (reduce) tween(100) else spring(dampingRatio = 0.5f, stiffness = 500f * k)
@@ -79,7 +79,10 @@ class XiosLook(
 ) {
     val panelText: Color get() = if (dark) Color.White else Color(0xFF14171C)
     val panelSubtext: Color get() = if (dark) Color(0xB3FFFFFF) else Color(0x99000000)
+    /** Latar kartu yang cukup solid (alpha >= 0.82) agar teks terbaca di atas wallpaper terang. */
     val panelBg: Color get() = if (dark) Color(0xE61C1F26) else Color(0xE6F5F6F8)
+    /** Pemisah tipis antarbaris daftar (alpha 0.15). */
+    val hairline: Color get() = if (dark) Color.White.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.15f)
 }
 
 val LocalSettings = staticCompositionLocalOf { XiosSettings() }

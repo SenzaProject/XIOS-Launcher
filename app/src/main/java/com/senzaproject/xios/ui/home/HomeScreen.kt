@@ -47,12 +47,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -77,6 +82,7 @@ import com.senzaproject.xios.feature.gesture.GestureHit
 import com.senzaproject.xios.feature.gesture.HomeGestureHandler
 import com.senzaproject.xios.feature.gesture.homeGestures
 import com.senzaproject.xios.ui.components.GlassButton
+import com.senzaproject.xios.ui.components.GlassPlusButton
 import com.senzaproject.xios.ui.components.HomeIcon
 import com.senzaproject.xios.ui.components.IconBody
 import com.senzaproject.xios.ui.components.PageIndicator
@@ -96,12 +102,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 private class WallGeo(val vw: Float, val vh: Float, val offY: Float)
+
+/** Salinan ikon yang membesar dari posisi ikon ke seluruh layar saat aplikasi dibuka. */
+private class LaunchGhost(val rect: Rect, val bitmap: ImageBitmap?, val color: Int)
+
+private fun averageArgb(bmp: ImageBitmap): Int = try {
+    val one = android.graphics.Bitmap.createScaledBitmap(bmp.asAndroidBitmap(), 1, 1, true)
+    one.getPixel(0, 0) or 0xFF000000.toInt()
+} catch (_: Throwable) {
+    0xFF2C2C2E.toInt()
+}
 
 @Composable
 private fun WallpaperLayer(wp: WallpaperData?, geo: WallGeo?, dx: () -> Float) {
@@ -164,6 +181,9 @@ fun HomeScreen(vm: HomeViewModel) {
     val folderProg = remember { Animatable(0f) }
     val spotProg = remember { Animatable(0f) }
     val launchProg = remember { Animatable(0f) }
+    val settingsProg = remember { Animatable(0f) }
+    val menuProg = remember { Animatable(0f) }
+    var ghost by remember { mutableStateOf<LaunchGhost?>(null) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { resumed = false }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -189,7 +209,19 @@ fun HomeScreen(vm: HomeViewModel) {
         }
     }
     LaunchedEffect(vm.spotlightOpen) { spotProg.animateTo(if (vm.spotlightOpen) 1f else 0f, motion.spec<Float>()) }
-    LaunchedEffect(vm.launching) { launchProg.animateTo(if (vm.launching) 1f else 0f, motion.spec<Float>()) }
+    LaunchedEffect(vm.launching) {
+        launchProg.animateTo(if (vm.launching) 1f else 0f, motion.spec<Float>())
+        if (!vm.launching) ghost = null
+    }
+    // Pengaman: bila launcher tidak pernah dijeda (aplikasi gagal tampil), kembalikan Home.
+    LaunchedEffect(vm.launching) {
+        if (vm.launching) {
+            delay(1500)
+            if (resumed) vm.launching = false
+        }
+    }
+    LaunchedEffect(vm.showSettings) { settingsProg.animateTo(if (vm.showSettings) 1f else 0f, motion.spec<Float>()) }
+    LaunchedEffect(vm.menu != null) { menuProg.animateTo(if (vm.menu != null) 1f else 0f, motion.spec<Float>()) }
     LaunchedEffect(Unit) { vm.homeEvents.collect { pagerState.animateScrollToPage(1) } }
     LaunchedEffect(layout.folders) {
         val id = vm.openFolderId
@@ -260,7 +292,7 @@ fun HomeScreen(vm: HomeViewModel) {
                 WallGeo(sw * scale, sh * scale, (sh * scale - hPx) / 2f)
             }
         }
-        val parallax = settings.parallax
+        val parallax = settings.parallax && !motion.reduce
         val dx: () -> Float = remember(geo, parallax, wPx, pagerState) {
             {
                 val g = geo
@@ -288,6 +320,10 @@ fun HomeScreen(vm: HomeViewModel) {
                 null
             }
             if (Graph.apps.launch(app, bounds, options)) {
+                if (!motion.reduce) {
+                    val bmp = Graph.icons.peek(app, r.width.toInt(), settings.iconShape, settings.iconMode, look.accent.toArgb())
+                    ghost = LaunchGhost(r, bmp, bmp?.let { averageArgb(it) } ?: 0xFF2C2C2E.toInt())
+                }
                 vm.launching = true
                 vm.spotlightOpen = false
             }
@@ -349,7 +385,7 @@ fun HomeScreen(vm: HomeViewModel) {
             if (m.dock.contains(c) && d.item.type == ItemType.APP) {
                 val others = layout.dock.count { it.id != d.item.id }
                 d.intoDock = true
-                d.dockIndex = m.dockIndexAt(c).coerceAtMost(others)
+                d.dockIndex = m.dockIndexAt(c, (others + 1).coerceAtMost(DOCK_SIZE)).coerceAtMost(others)
                 d.hoverTargetId = null
                 return
             }
@@ -412,9 +448,9 @@ fun HomeScreen(vm: HomeViewModel) {
                 val page = pagerState.currentPage
                 if (page < 1 || page > homePageCount) return null
                 if (m.dock.contains(p)) {
-                    val i = m.dockIndexAt(p)
+                    val i = m.dockHitIndex(p, layout.dock.size) ?: return null
                     val item = layout.dock.getOrNull(i) ?: return null
-                    val rect = m.dockSlotRect(i)
+                    val rect = m.dockSlotRect(i, layout.dock.size)
                     return GestureHit(item, true, i, rect, vm.editMode && onBadge(rect, p))
                 }
                 val cell = m.cellAt(p) ?: return null
@@ -581,12 +617,16 @@ fun HomeScreen(vm: HomeViewModel) {
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val o = max(folderProg.value, spotProg.value)
-                            val shrink = 0.06f * spotProg.value + 0.04f * folderProg.value + 0.08f * launchProg.value
-                            val sc = 1f - shrink
+                            val o = max(max(folderProg.value, spotProg.value), menuProg.value)
+                            val launch = launchProg.value.coerceIn(0f, 1f)
+                            val settingsIn = settingsProg.value.coerceIn(0f, 1f)
+                            val zoom = if (motion.reduce) 0f else launch
+                            // Buka aplikasi: Home membesar 1.0 -> 1.12 dan memudar. Overlay lain: mengecil halus.
+                            val sc = 1f - 0.06f * spotProg.value - 0.04f * folderProg.value +
+                                0.12f * zoom - (if (motion.reduce) 0f else 0.06f * settingsIn)
                             scaleX = sc
                             scaleY = sc
-                            alpha = 1f - 0.3f * launchProg.value
+                            alpha = (1f - launch) * (1f - settingsIn)
                             renderEffect = if (Build.VERSION.SDK_INT >= 31 && look.blurOn && o > 0.01f) {
                                 BlurEffect(o * 22f, o * 22f, TileMode.Clamp)
                             } else null
@@ -598,6 +638,19 @@ fun HomeScreen(vm: HomeViewModel) {
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = d == null && vm.openFolderId == null && !vm.spotlightOpen && vm.menu == null
                     ) { page ->
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                // Halaman tetangga: skala 0.94 dan alpha 0.7 di ujung geser, mengikuti jari.
+                                if (!motion.reduce) {
+                                    val off = abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                        .coerceIn(0f, 1f)
+                                    val ps = 1f - 0.06f * off
+                                    scaleX = ps
+                                    scaleY = ps
+                                    alpha = 1f - 0.3f * off
+                                }
+                            }
+                        ) {
                         when {
                             page == 0 -> TodayView(vm, widgets, vm.editMode, topDp, bottomDp)
                             page == libraryIndex -> LibraryScreen(
@@ -630,6 +683,7 @@ fun HomeScreen(vm: HomeViewModel) {
                                 }
                             }
                         }
+                        }
                     }
 
                     // Dock
@@ -638,15 +692,14 @@ fun HomeScreen(vm: HomeViewModel) {
                             modifier = Modifier
                                 .offset { IntOffset(m.dock.left.roundToInt(), m.dock.top.roundToInt()) }
                                 .size(with(density) { m.dock.width.toDp() }, with(density) { m.dock.height.toDp() }),
-                            shape = RoundedCornerShape(32.dp),
+                            shape = RoundedCornerShape(34.dp),
                             tint = 0.5f + settings.dockTint * 1.5f
                         ) {}
                         visibleDock.forEachIndexed { i, item ->
                             key(item.id) {
-                                val target = IntOffset(
-                                    (m.dock.left + i * m.dockSlotW).roundToInt(),
-                                    m.dock.top.roundToInt()
-                                )
+                                // Grup ikon dipusatkan di dock 4 slot.
+                                val cx = dockSlotCenterX(m.dock.left, m.dockPad, m.dockSlotW, i, visibleDock.size)
+                                val target = IntOffset((cx - m.dockSlotW / 2f).roundToInt(), m.dock.top.roundToInt())
                                 val animated by animateIntOffsetAsState(target, motion.spec<IntOffset>(), label = "dock")
                                 CellIcon(item, Modifier.offset { animated }, m.dockSlotW, m.dock.height, m.dockIconPx, false)
                             }
@@ -663,17 +716,18 @@ fun HomeScreen(vm: HomeViewModel) {
                     ) { PageIndicator(pagerState) }
 
                     // Bilah atas mode edit
-                    androidx.compose.animation.AnimatedVisibility(
+                    AnimatedVisibility(
                         visible = vm.editMode,
                         modifier = Modifier.align(Alignment.TopCenter),
                         enter = fadeIn(motion.spec<Float>()),
                         exit = fadeOut(motion.fast<Float>())
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(top = topDp + 4.dp, start = 16.dp, end = 16.dp),
+                            Modifier.fillMaxWidth().padding(top = topDp.coerceAtLeast(24.dp) + 4.dp, start = 16.dp, end = 16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            GlassButton("Setelan", { vm.showSettings = true })
+                            // "+" menuju Today (tempat tombol Tambah Widget); "Selesai" di kanan, keduanya kapsul kaca.
+                            GlassPlusButton({ scope.launch { pagerState.animateScrollToPage(0) } })
                             GlassButton("Selesai", { vm.editMode = false })
                         }
                     }
@@ -823,12 +877,47 @@ fun HomeScreen(vm: HomeViewModel) {
                 }
 
                 // ===== Setelan =====
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = vm.showSettings,
-                    enter = slideInHorizontally(motion.spec<IntOffset>()) { it } + fadeIn(motion.spec<Float>()),
-                    exit = slideOutHorizontally(motion.spec<IntOffset>()) { it } + fadeOut(motion.fast<Float>())
-                ) {
-                    SettingsScreen(vm, settings, topDp, bottomDp) { vm.showSettings = false }
+                // Slide naik dari bawah dengan spring; Home di belakang mengecil dan meredup.
+                if (vm.showSettings || settingsProg.value > 0.001f) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationY = (1f - settingsProg.value.coerceIn(0f, 1f)) * size.height
+                            }
+                    ) {
+                        SettingsScreen(vm, settings, topDp.coerceAtLeast(24.dp), bottomDp) { vm.showSettings = false }
+                    }
+                }
+
+                // ===== Zoom buka/tutup aplikasi =====
+                val g = ghost
+                if (g != null) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val t = if (motion.reduce) 0f else launchProg.value.coerceIn(0f, 1f)
+                        val r = g.rect
+                        val left = r.left * (1f - t)
+                        val top = r.top * (1f - t)
+                        val right = r.right + (size.width - r.right) * t
+                        val bottom = r.bottom + (size.height - r.bottom) * t
+                        val w = (right - left).coerceAtLeast(1f)
+                        val h = (bottom - top).coerceAtLeast(1f)
+                        // Radius menyusut dari ~22% sisi ikon ke radius layar (~40dp) saat membesar.
+                        val corner = r.width * 0.2237f * (1f - t) + 40.dp.toPx() * t
+                        val fillAlpha = (t * 4f).coerceIn(0f, 1f)
+                        if (fillAlpha > 0f) {
+                            drawRoundRect(Color(g.color).copy(alpha = fillAlpha), Offset(left, top), Size(w, h), CornerRadius(corner))
+                        }
+                        g.bitmap?.let {
+                            drawImage(
+                                image = it,
+                                dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                                dstSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1)),
+                                alpha = (1f - t * 1.4f).coerceIn(0f, 1f),
+                                filterQuality = FilterQuality.Medium
+                            )
+                        }
+                    }
                 }
             }
         }

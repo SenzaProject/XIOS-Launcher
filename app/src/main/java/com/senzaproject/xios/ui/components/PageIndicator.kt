@@ -24,9 +24,10 @@ fun PageIndicator(pagerState: PagerState, modifier: Modifier = Modifier) {
             val near = (1f - abs(i - pos)).coerceIn(0f, 1f)
             val cx = (i + 0.5f) * slot
             val cy = size.height / 2f
-            val alpha = 0.38f + 0.62f * near
+            // Titik 6dp: aktif putih penuh & membesar 1.15x, tidak aktif putih 35%.
+            val alpha = 0.35f + 0.65f * near
             val color = Color.White.copy(alpha = alpha)
-            val r = (3f + 1.3f * near) * dp
+            val r = 3f * (1f + 0.15f * near) * dp
             if (i == 0) {
                 val lens = r * 0.95f
                 drawCircle(color, lens, Offset(cx - lens * 0.2f, cy - lens * 0.2f), style = Stroke(width = 1.4f * dp))

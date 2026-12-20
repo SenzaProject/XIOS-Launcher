@@ -3,7 +3,18 @@
 package com.senzaproject.xios.ui.library
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import com.senzaproject.xios.ui.theme.LocalMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -91,6 +102,21 @@ fun LibraryScreen(
     var sheetApp by remember { mutableStateOf<AppInfo?>(null) }
     val focus = LocalFocusManager.current
     val searching = focused || query.isNotEmpty()
+    val motion = LocalMotion.current
+    val catProg = remember { Animatable(0f) }
+    var shownCategory by remember { mutableStateOf<AppCategory?>(null) }
+    var catOrigin by remember { mutableStateOf(Offset(0.5f, 0.4f)) }
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
+    // Buka: zoom dari kartu; tutup: kebalikannya (komposisi dipertahankan sampai animasi selesai).
+    LaunchedEffect(openCategory) {
+        if (openCategory != null) {
+            shownCategory = openCategory
+            catProg.animateTo(1f, motion.spec<Float>())
+        } else {
+            catProg.animateTo(0f, motion.spec<Float>())
+            shownCategory = null
+        }
+    }
 
     BackHandler(enabled = sheetApp != null || searching || openCategory != null) {
         when {
@@ -117,7 +143,7 @@ fun LibraryScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onSizeChanged { rootSize = it }) {
         Column(Modifier.fillMaxSize().padding(top = topPad)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -136,7 +162,7 @@ fun LibraryScreen(
                         SearchGlyph(Color.White.copy(alpha = 0.7f))
                         Box(Modifier.weight(1f).padding(start = 8.dp)) {
                             if (query.isEmpty()) {
-                                Text("App Library", fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
+                                Text("Pustaka Aplikasi", fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
                             }
                             BasicTextField(
                                 value = query,
@@ -174,13 +200,46 @@ fun LibraryScreen(
 
             when {
                 searching -> SearchResults(apps, query, bottomPad, onLaunch) { sheetApp = it }
-                openCategory != null -> {
-                    val cat = openCategory!!
-                    CategoryPage(cat, apps.filter { it.category == cat }, bottomPad, { openCategory = null }, onLaunch) {
-                        sheetApp = it
+                else -> Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val p = catProg.value.coerceIn(0f, 1f)
+                            scaleX = 1f - 0.06f * p
+                            scaleY = 1f - 0.06f * p
+                            alpha = 1f - p
+                        }
+                    ) {
+                        CategoryGrid(
+                            categories, bottomPad, onLaunch,
+                            { cat, rect ->
+                                if (rootSize.width > 0 && rootSize.height > 0) {
+                                    catOrigin = Offset(
+                                        (rect.center.x / rootSize.width).coerceIn(0f, 1f),
+                                        (rect.center.y / rootSize.height).coerceIn(0f, 1f)
+                                    )
+                                }
+                                openCategory = cat
+                            }
+                        ) { sheetApp = it }
+                    }
+                    val sc = shownCategory
+                    if (sc != null) {
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val p = catProg.value.coerceIn(0f, 1f)
+                                val z = 0.86f + 0.14f * p
+                                scaleX = z
+                                scaleY = z
+                                alpha = p
+                                transformOrigin = TransformOrigin(catOrigin.x, catOrigin.y)
+                            }
+                        ) {
+                            CategoryPage(sc, apps.filter { it.category == sc }, bottomPad, { openCategory = null }, onLaunch) {
+                                sheetApp = it
+                            }
+                        }
                     }
                 }
-                else -> CategoryGrid(categories, bottomPad, onLaunch, { openCategory = it }) { sheetApp = it }
             }
         }
 
@@ -220,17 +279,18 @@ private fun CategoryGrid(
     categories: List<Pair<AppCategory, List<AppInfo>>>,
     bottomPad: Dp,
     onLaunch: (AppInfo, Rect) -> Unit,
-    onOpen: (AppCategory) -> Unit,
+    onOpen: (AppCategory, Rect) -> Unit,
     onLong: (AppInfo) -> Unit
 ) {
+    // Margin kiri-kanan 18dp, jarak antar kartu 14dp, ruang napas bawah >= inset + 24dp.
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPad + 24.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = bottomPad + 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         items(categories.chunked(2)) { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 row.forEach { (cat, list) ->
-                    CategoryCard(cat, list, Modifier.weight(1f), onLaunch, { onOpen(cat) }, onLong)
+                    CategoryCard(cat, list, Modifier.weight(1f), onLaunch, { rect -> onOpen(cat, rect) }, onLong)
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -238,43 +298,43 @@ private fun CategoryGrid(
     }
 }
 
+/** Kartu kategori ala iOS: kuadran 2x2 (3 ikon penuh + 4 ikon mini bila isi > 4). */
 @Composable
 private fun CategoryCard(
     category: AppCategory,
     list: List<AppInfo>,
     modifier: Modifier,
     onLaunch: (AppInfo, Rect) -> Unit,
-    onOpen: () -> Unit,
+    onOpen: (Rect) -> Unit,
     onLong: (AppInfo) -> Unit
 ) {
+    val preview = libraryPreview(list.size)
     Column(modifier) {
-        GlassSurface(
-            Modifier.fillMaxWidth().aspectRatio(1f).plainClickable(onOpen),
-            shape = RoundedCornerShape(26.dp),
-            tint = 1.2f
-        ) {
-            Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (r in 0..1) {
-                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (c in 0..1) {
-                            val i = r * 2 + c
-                            Box(Modifier.weight(1f).fillMaxHeight()) {
-                                if (i < 3 || list.size <= 4) {
-                                    list.getOrNull(i)?.let { app ->
-                                        TapTarget(
-                                            Modifier.fillMaxSize(),
-                                            onLongTap = { onLong(app) },
-                                            onTap = { onLaunch(app, it) }
-                                        ) { AppIconImage(app, 120, Modifier.fillMaxSize()) }
-                                    }
-                                } else {
-                                    val rest = list.drop(3).take(4)
-                                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        for (rr in 0..1) {
-                                            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                for (cc in 0..1) {
-                                                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                                                        rest.getOrNull(rr * 2 + cc)?.let { AppIconImage(it, 64, Modifier.fillMaxSize()) }
+        TapTarget(Modifier.fillMaxWidth().aspectRatio(1f), onTap = onOpen) {
+            GlassSurface(Modifier.fillMaxSize(), shape = RoundedCornerShape(26.dp), tint = 1.2f, elevation = 8.dp) {
+                Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (r in 0..1) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            for (c in 0..1) {
+                                val i = r * 2 + c
+                                Box(Modifier.weight(1f).fillMaxHeight()) {
+                                    if (i < preview.full) {
+                                        list.getOrNull(i)?.let { app ->
+                                            TapTarget(
+                                                Modifier.fillMaxSize(),
+                                                onLongTap = { onLong(app) },
+                                                onTap = { onLaunch(app, it) }
+                                            ) { AppIconImage(app, 120, Modifier.fillMaxSize(), depthShadow = true) }
+                                        }
+                                    } else if (i == 3 && preview.mini > 0) {
+                                        val rest = list.drop(3).take(preview.mini)
+                                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            for (rr in 0..1) {
+                                                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                    for (cc in 0..1) {
+                                                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                                                            rest.getOrNull(rr * 2 + cc)?.let { AppIconImage(it, 64, Modifier.fillMaxSize()) }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -301,7 +361,7 @@ private fun CategoryCard(
 private fun AppCell(app: AppInfo, onLaunch: (AppInfo, Rect) -> Unit, onLong: (AppInfo) -> Unit, modifier: Modifier = Modifier) {
     TapTarget(modifier, onLongTap = { onLong(app) }, onTap = { onLaunch(app, it) }) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AppIconImage(app, 150, Modifier.size(60.dp))
+            AppIconImage(app, 150, Modifier.size(60.dp), depthShadow = true)
             Text(
                 app.label,
                 style = labelStyle(11f),
@@ -322,14 +382,45 @@ private fun CategoryPage(
     onLaunch: (AppInfo, Rect) -> Unit,
     onLong: (AppInfo) -> Unit
 ) {
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹ Library", fontSize = 15.sp, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.plainClickable(onBack).padding(end = 12.dp, top = 6.dp, bottom = 6.dp))
-            Text(category.label, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .plainClickable { }
+            // Geser dari tepi kiri untuk kembali (hanya gestur yang dimulai di tepi yang diklaim).
+            .pointerInput(Unit) {
+                val edge = 24.dp.toPx()
+                val trigger = 72.dp.toPx()
+                val slop = 8.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (down.position.x > edge) return@awaitEachGesture
+                    var total = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        total += change.positionChange().x
+                        if (total > slop) change.consume()
+                    }
+                    if (total > trigger) onBack()
+                }
+            }
+    ) {
+        Text(
+            "‹ Pustaka",
+            fontSize = 16.sp,
+            color = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.padding(start = 14.dp, top = 2.dp).plainClickable(onBack).padding(horizontal = 6.dp, vertical = 8.dp)
+        )
+        Text(
+            category.label,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 20.dp, bottom = 4.dp)
+        )
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomPad + 24.dp)
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomPad + 32.dp)
         ) {
             items(list, key = { it.key }) { app -> AppCell(app, onLaunch, onLong) }
         }

@@ -24,7 +24,9 @@ object Categorizer {
             "com.google.android.apps.docs", "com.google.android.gm", "com.microsoft.office.word", "com.microsoft.office.excel",
             "com.microsoft.office.powerpoint", "com.microsoft.office.outlook", "com.google.android.calendar",
             "com.google.android.keep", "com.notion.id", "com.slack", "us.zoom.videomeet", "com.google.android.apps.meetings",
-            "com.microsoft.teams", "com.dropbox.android", "com.google.android.apps.tasks"
+            "com.microsoft.teams", "com.dropbox.android", "com.google.android.apps.tasks",
+            "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard", "com.deepseek.chat",
+            "ai.perplexity.app.android", "com.microsoft.copilot", "com.xai.grok"
         ).forEach { put(it, AppCategory.PRODUCTIVITY) }
         listOf(
             "com.google.android.apps.maps", "com.gojek.app", "com.grabtaxi.passenger", "com.traveloka.android",
@@ -40,7 +42,8 @@ object Categorizer {
     }
 
     private val keywords: List<Pair<List<String>, AppCategory>> = listOf(
-        listOf("camera", "gallery", "photo", "photos", "editor", "video", "snap") to AppCategory.CREATIVITY,
+        listOf("camera", "gallery", "photo", "photos", "editor", "video", "snap", "sphotos", "spphotos") to AppCategory.CREATIVITY,
+        listOf("chatgpt", "claude", "gemini", "copilot", "deepseek", "perplexity", "grok", "assistant", "ai") to AppCategory.PRODUCTIVITY,
         listOf("game", "games", "gaming") to AppCategory.GAMES,
         listOf("music", "player", "radio", "podcast", "tv") to AppCategory.ENTERTAINMENT,
         listOf("map", "maps", "travel", "taxi", "ride", "flight") to AppCategory.TRAVEL,

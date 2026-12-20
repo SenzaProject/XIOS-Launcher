@@ -40,10 +40,16 @@ import com.senzaproject.xios.ui.theme.LocalMotion
 import kotlin.math.roundToInt
 
 @Composable
-private fun MenuRow(text: String, danger: Boolean = false, onClick: () -> Unit) {
+private fun MenuRow(text: String, index: Int, reveal: () -> Float, danger: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                // Item masuk bertahap (stagger ~20ms per baris).
+                val a = ((reveal() - index * 0.06f) / 0.5f).coerceIn(0f, 1f)
+                alpha = a
+                translationY = (1f - a) * 6.dp.toPx()
+            }
             .plainClickable(onClick)
             .padding(horizontal = 18.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -107,7 +113,7 @@ fun ContextMenu(
                     with(density) { menu.anchor.height.toDp() }
                 )
                 .graphicsLayer {
-                    val s = 1f + 0.08f * progress.value
+                    val s = 1f + 0.06f * progress.value
                     scaleX = s
                     scaleY = s
                 }
@@ -119,31 +125,35 @@ fun ContextMenu(
                 .width(236.dp)
                 .onSizeChanged { menuH = it.height }
                 .graphicsLayer {
-                    val s = 0.72f + 0.28f * progress.value
+                    val s = 0.85f + 0.15f * progress.value
                     scaleX = s
                     scaleY = s
                     alpha = progress.value.coerceIn(0f, 1f)
-                    transformOrigin = TransformOrigin(0.5f, if (below) 0f else 1f)
+                    // Tumbuh dari tepi ikon: x mengikuti pusat ikon relatif terhadap panel.
+                    val ox = ((menu.anchor.center.x - x) / menuWpx).coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(ox, if (below) 0f else 1f)
                 },
             shape = RoundedCornerShape(22.dp),
             tint = 2.4f
         ) {
+            val reveal: () -> Float = { progress.value }
             Column {
+                var idx = 0
                 shortcuts.forEach { sc ->
-                    MenuRow((sc.shortLabel ?: sc.longLabel ?: sc.id).toString()) { onShortcut(sc) }
+                    MenuRow((sc.shortLabel ?: sc.longLabel ?: sc.id).toString(), idx++, reveal) { onShortcut(sc) }
                     MenuDivider()
                 }
                 if (isFolder) {
-                    MenuRow("Buka / Ganti Nama") { onOpenFolder() }
+                    MenuRow("Buka / Ganti Nama", idx++, reveal) { onOpenFolder() }
                     MenuDivider()
                 }
-                MenuRow("Edit Layar Utama") { onEditHome() }
+                MenuRow("Edit Layar Utama", idx++, reveal) { onEditHome() }
                 MenuDivider()
                 if (!isFolder) {
-                    MenuRow("Info Aplikasi") { onInfo() }
+                    MenuRow("Info Aplikasi", idx++, reveal) { onInfo() }
                     MenuDivider()
                 }
-                MenuRow(if (isFolder) "Hapus Folder" else "Hapus dari Layar Utama", danger = true) { onRemove() }
+                MenuRow(if (isFolder) "Hapus Folder" else "Hapus dari Layar Utama", idx++, reveal, danger = true) { onRemove() }
             }
         }
     }

@@ -103,6 +103,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         menu = null
         pendingDelete = null
         showSettings = false
+        launching = false
         spotlightOpen = false
         openFolderId = null
         editMode = false
